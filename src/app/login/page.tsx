@@ -47,8 +47,13 @@ export default function LoginPage() {
         throw new Error("Unexpected login response. Please try again.");
       }
 
-      saveLoginChallenge(data.challengeId, data.emailHint ?? email);
-      window.location.assign("/login/verify");
+      const hint = data.emailHint ?? email;
+      saveLoginChallenge(data.challengeId, hint);
+      const params = new URLSearchParams({
+        challengeId: data.challengeId,
+        emailHint: hint,
+      });
+      window.location.assign(`/login/verify?${params.toString()}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Login failed");
       setLoading(false);
