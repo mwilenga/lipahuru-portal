@@ -8,10 +8,9 @@ import {
   getRole,
   homeForRole,
   rememberLoginDeepLink,
-  saveSession,
 } from "@/lib/auth";
+import { saveLoginChallenge } from "@/lib/login-challenge";
 import Logo from "@/components/Logo";
-import type { AuthUser, UserRole } from "@/types/api";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -36,17 +35,20 @@ export default function LoginPage() {
 
     try {
       const data = await apiFetch<{
-        token: string;
-        role: UserRole;
-        user: AuthUser;
+        requiresTwoFactor?: boolean;
+        challengeId?: string;
+        emailHint?: string;
       }>("/v1/login", {
         method: "POST",
         body: JSON.stringify({ email, password }),
       });
 
-      saveSession(data.token, data.role, data.user);
-      const next = consumeNextPath(data.role);
-      window.location.assign(next ?? homeForRole(data.role));
+      if (!data.requiresTwoFactor || !data.challengeId) {
+        throw new Error("Unexpected login response. Please try again.");
+      }
+
+      saveLoginChallenge(data.challengeId, data.emailHint ?? email);
+      window.location.assign("/login/verify");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Login failed");
       setLoading(false);
@@ -160,7 +162,7 @@ export default function LoginPage() {
                 disabled={loading}
                 className="login-btn-primary flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm transition disabled:cursor-not-allowed"
               >
-                {loading ? "Signing in..." : "Continue to dashboard"}
+                {loading ? "Signing in..." : "Continue"}
                 {!loading ? <ArrowRight className="h-4 w-4" /> : null}
               </button>
             </form>
