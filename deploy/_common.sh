@@ -97,6 +97,35 @@ install_and_build() {
   fi
 }
 
+free_port() {
+  local pids
+  # Orphan next/node processes left after pm2 delete cause EADDRINUSE.
+  pids="$(lsof -tiTCP:"${PORT}" -sTCP:LISTEN 2>/dev/null || true)"
+  if [[ -z "$pids" ]]; then
+    echo "Port ${PORT} is free."
+    return 0
+  fi
+
+  echo "Port ${PORT} still in use by PID(s): ${pids} — stopping them..."
+  # shellcheck disable=SC2086
+  kill $pids 2>/dev/null || true
+  sleep 1
+  pids="$(lsof -tiTCP:"${PORT}" -sTCP:LISTEN 2>/dev/null || true)"
+  if [[ -n "$pids" ]]; then
+    echo "Force killing PID(s): ${pids}"
+    # shellcheck disable=SC2086
+    kill -9 $pids 2>/dev/null || true
+    sleep 1
+  fi
+
+  if lsof -tiTCP:"${PORT}" -sTCP:LISTEN >/dev/null 2>&1; then
+    echo "ERROR: could not free port ${PORT}."
+    lsof -iTCP:"${PORT}" -sTCP:LISTEN || true
+    exit 1
+  fi
+  echo "Port ${PORT} is now free."
+}
+
 start_or_restart_pm2() {
   echo "Starting / restarting PM2 app: ${APP_NAME}"
 
@@ -105,10 +134,11 @@ start_or_restart_pm2() {
     exit 1
   fi
 
-  # Delete + start reloads ecosystem.config.cjs (plain restart does not).
+  # Stop managed app first, then clear any orphan listener on the port.
   if pm2 describe "$APP_NAME" >/dev/null 2>&1; then
     pm2 delete "$APP_NAME"
   fi
+  free_port
 
   pm2 start ecosystem.config.cjs --only "$APP_NAME"
   pm2 save
@@ -117,6 +147,21 @@ start_or_restart_pm2() {
   if ! pm2 describe "$APP_NAME" >/dev/null 2>&1; then
     echo "ERROR: ${APP_NAME} is not running after start."
     pm2 logs "$APP_NAME" --lines 40 --nostream || true
+    exit 1
+  fi
+
+  local status
+  status="$(pm2 jlist 2>/dev/null | node -e "
+    const apps=JSON.parse(require('fs').readFileSync(0,'utf8'));
+    const app=apps.find(a=>a.name==='${APP_NAME}');
+    if(!app){process.exit(2)}
+    process.stdout.write(String(app.pm2_env.status||''));
+  " 2>/dev/null || true)"
+
+  if [[ "$status" != "online" ]]; then
+    echo "ERROR: ${APP_NAME} status is '${status:-unknown}' (expected online). Check port ${PORT}:"
+    lsof -iTCP:"${PORT}" -sTCP:LISTEN || true
+    tail -n 40 "deploy/logs/pm2-error-${ENV_NAME}.log" || true
     exit 1
   fi
 
