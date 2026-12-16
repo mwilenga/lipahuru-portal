@@ -99,8 +99,23 @@ export default function LoginPage() {
 
   const code = digits.join("");
 
-  async function handleCredentialsSubmit(event: FormEvent) {
-    event.preventDefault();
+  async function handleCredentialsSubmit(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
+    event?.stopPropagation();
+
+    // Prefer FormData so browser autofill values are used even if onChange missed them.
+    const form = event?.currentTarget;
+    const formData = form ? new FormData(form) : null;
+    const emailValue = String(formData?.get("email") ?? email).trim();
+    const passwordValue = String(formData?.get("password") ?? password);
+
+    if (!emailValue || !passwordValue) {
+      setError("Email and password are required.");
+      return;
+    }
+
+    setEmail(emailValue);
+    setPassword(passwordValue);
     setError("");
     setLoading(true);
 
@@ -111,14 +126,14 @@ export default function LoginPage() {
         emailHint?: string;
       }>("/v1/login", {
         method: "POST",
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email: emailValue, password: passwordValue }),
       });
 
       if (!data.requiresTwoFactor || !data.challengeId) {
         throw new Error("Unexpected login response. Please try again.");
       }
 
-      const hint = data.emailHint ?? email;
+      const hint = data.emailHint ?? emailValue;
       clearSession();
       saveLoginChallenge(data.challengeId, hint);
       setChallengeId(data.challengeId);
@@ -127,6 +142,12 @@ export default function LoginPage() {
       setCooldown(RESEND_COOLDOWN_SECONDS);
       setPassword("");
       setStep("verify");
+      // Keep verify step recoverable across refresh / HMR remounts.
+      const params = new URLSearchParams({
+        challengeId: data.challengeId,
+        emailHint: hint,
+      });
+      window.history.replaceState(null, "", `/login?${params.toString()}`);
       setLoading(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Login failed");
@@ -316,7 +337,11 @@ export default function LoginPage() {
                 </div>
 
                 <form
-                  onSubmit={(event) => void handleCredentialsSubmit(event)}
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    void handleCredentialsSubmit(event);
+                  }}
                   className="space-y-4"
                 >
                   <div>
@@ -325,6 +350,8 @@ export default function LoginPage() {
                     </label>
                     <input
                       type="email"
+                      name="email"
+                      autoComplete="username"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       required
@@ -339,6 +366,8 @@ export default function LoginPage() {
                     <div className="relative">
                       <input
                         type={showPassword ? "text" : "password"}
+                        name="password"
+                        autoComplete="current-password"
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         required
@@ -400,6 +429,7 @@ export default function LoginPage() {
                 <form
                   onSubmit={(event) => {
                     event.preventDefault();
+                    event.stopPropagation();
                     void verifyCode(code);
                   }}
                   className="space-y-5"
