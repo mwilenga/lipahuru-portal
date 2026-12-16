@@ -2,7 +2,17 @@
 
 import { useEffect, useState } from "react";
 import { PageLoader } from "@/components/ui/PageLoader";
-import { getRole, homeForRole } from "@/lib/auth";
+import { IdleSessionWatcher } from "@/components/auth/IdleSessionWatcher";
+import {
+  clearSession,
+  endIdleSession,
+  getLastActivityAt,
+  getRole,
+  getToken,
+  homeForRole,
+  isSessionIdle,
+  touchSessionActivity,
+} from "@/lib/auth";
 
 function redirectTo(path: string) {
   window.location.replace(path);
@@ -25,12 +35,22 @@ export function AuthGuard({
 
       try {
         const currentRole = getRole();
+        const token = getToken();
 
-        if (!currentRole) {
+        if (!currentRole || !token) {
+          clearSession();
           const next = `${window.location.pathname}${window.location.search}`;
           redirectTo(`/login?next=${encodeURIComponent(next)}`);
           return;
         }
+
+        if (getLastActivityAt() !== null && isSessionIdle()) {
+          endIdleSession();
+          return;
+        }
+
+        // Start / refresh idle clock for this authenticated visit.
+        touchSessionActivity();
 
         if (currentRole !== role) {
           redirectTo(homeForRole(currentRole));
@@ -39,6 +59,7 @@ export function AuthGuard({
 
         setReady(true);
       } catch {
+        clearSession();
         redirectTo("/login");
       }
     }
@@ -48,7 +69,8 @@ export function AuthGuard({
     // Failsafe: never leave the user on Preparing portal indefinitely.
     const timer = window.setTimeout(() => {
       if (cancelled) return;
-      if (!getRole()) {
+      if (!getRole() || !getToken()) {
+        clearSession();
         const next = `${window.location.pathname}${window.location.search}`;
         redirectTo(`/login?next=${encodeURIComponent(next)}`);
       }
@@ -68,5 +90,10 @@ export function AuthGuard({
     );
   }
 
-  return <>{children}</>;
+  return (
+    <>
+      <IdleSessionWatcher />
+      {children}
+    </>
+  );
 }
