@@ -19,6 +19,22 @@ fi
 ENV_FILE=".env.${ENV_NAME}"
 EXAMPLE_FILE=".env.${ENV_NAME}.example"
 
+print_deploy_context() {
+  local branch commit
+  branch="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)"
+  commit="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
+
+  echo "Repo:    ${ROOT_DIR}"
+  echo "Branch:  ${branch}"
+  echo "Commit:  ${commit}"
+  echo "App:     ${APP_NAME} (port ${PORT})"
+  echo "Env file:${ENV_FILE}"
+
+  if [[ -n "$(git status --porcelain 2>/dev/null || true)" ]]; then
+    echo "WARNING: working tree has uncommitted changes — they will be included in this build."
+  fi
+}
+
 prepare_env() {
   if [[ -f "$ENV_FILE" ]]; then
     echo "Using ${ENV_FILE} → .env.local (Next.js build input)"
@@ -39,6 +55,8 @@ prepare_env() {
     echo "NEXT_PUBLIC_API_URL is required in .env.local / ${ENV_FILE}"
     exit 1
   fi
+
+  echo "NEXT_PUBLIC_API_URL=$(grep '^NEXT_PUBLIC_API_URL=' .env.local | head -1 | cut -d= -f2-)"
 }
 
 install_and_build() {
@@ -51,25 +69,58 @@ install_and_build() {
     npm install
   fi
 
+  # Stale Turbopack/webpack chunks cause ChunkLoadError / CSS 500s after redeploy.
+  echo "Cleaning previous Next.js build output..."
+  rm -rf .next
+
   echo "Building portal (${ENV_NAME})..."
   npm run build
+
+  if [[ ! -d .next ]]; then
+    echo "ERROR: .next was not created — build failed."
+    exit 1
+  fi
+
+  if [[ ! -d .next/static ]]; then
+    echo "ERROR: .next/static is missing — build output is incomplete."
+    exit 1
+  fi
+
+  echo "Build OK (.next/static present)."
 }
 
 start_or_restart_pm2() {
   echo "Starting / restarting PM2 app: ${APP_NAME}"
 
-  if pm2 describe "$APP_NAME" >/dev/null 2>&1; then
-    pm2 restart "$APP_NAME" --update-env
-  else
-    pm2 start ecosystem.config.cjs --only "$APP_NAME"
+  if ! command -v pm2 >/dev/null 2>&1; then
+    echo "ERROR: pm2 is not installed or not on PATH."
+    exit 1
   fi
 
+  # Delete + start reloads ecosystem.config.cjs (plain restart does not).
+  if pm2 describe "$APP_NAME" >/dev/null 2>&1; then
+    pm2 delete "$APP_NAME"
+  fi
+
+  pm2 start ecosystem.config.cjs --only "$APP_NAME"
   pm2 save
+
+  sleep 2
+  if ! pm2 describe "$APP_NAME" >/dev/null 2>&1; then
+    echo "ERROR: ${APP_NAME} is not running after start."
+    pm2 logs "$APP_NAME" --lines 40 --nostream || true
+    exit 1
+  fi
+
+  echo "PM2 status:"
+  pm2 show "$APP_NAME" | sed -n '1,25p' || pm2 status "$APP_NAME"
 }
 
 print_done() {
   echo ""
   echo "Done. ${ENV_NAME} portal should be running on http://127.0.0.1:${PORT}"
+  echo "Public host (nginx): sandbox / UAT should proxy to this port."
   echo "Check status: pm2 status ${APP_NAME}"
   echo "View logs:    pm2 logs ${APP_NAME}"
+  echo "Smoke test:   curl -sI http://127.0.0.1:${PORT}/login | head"
 }

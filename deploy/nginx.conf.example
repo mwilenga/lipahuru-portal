@@ -23,10 +23,10 @@ server {
     }
 }
 
-# --- UAT ---
+# --- UAT / sandbox ---
 server {
     listen 80;
-    server_name uat.lipahuru.co.tz;
+    server_name sandbox.lipahuru.co.tz;
 
     location / {
         proxy_pass http://127.0.0.1:3002;
