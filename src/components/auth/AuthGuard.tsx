@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { PageLoader } from "@/components/ui/PageLoader";
-import { getRole, homeForRole } from "@/lib/auth";
+import { clearSession, getRole, getToken, homeForRole } from "@/lib/auth";
 
 function redirectTo(path: string) {
   window.location.replace(path);
@@ -25,8 +25,10 @@ export function AuthGuard({
 
       try {
         const currentRole = getRole();
+        const token = getToken();
 
-        if (!currentRole) {
+        if (!currentRole || !token) {
+          clearSession();
           const next = `${window.location.pathname}${window.location.search}`;
           redirectTo(`/login?next=${encodeURIComponent(next)}`);
           return;
@@ -39,6 +41,7 @@ export function AuthGuard({
 
         setReady(true);
       } catch {
+        clearSession();
         redirectTo("/login");
       }
     }
@@ -48,7 +51,8 @@ export function AuthGuard({
     // Failsafe: never leave the user on Preparing portal indefinitely.
     const timer = window.setTimeout(() => {
       if (cancelled) return;
-      if (!getRole()) {
+      if (!getRole() || !getToken()) {
+        clearSession();
         const next = `${window.location.pathname}${window.location.search}`;
         redirectTo(`/login?next=${encodeURIComponent(next)}`);
       }
