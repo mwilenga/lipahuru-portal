@@ -39,13 +39,21 @@ export default function LoginVerifyPage() {
   const inputsRef = useRef<Array<HTMLInputElement | null>>([]);
 
   useEffect(() => {
-    const challenge = getLoginChallenge();
-    if (!challenge.challengeId) {
+    const params = new URLSearchParams(window.location.search);
+    const fromQuery = params.get("challengeId");
+    const hintFromQuery = params.get("emailHint");
+    const stored = getLoginChallenge();
+    const id = fromQuery || stored.challengeId;
+    const hint = hintFromQuery || stored.emailHint || "";
+
+    if (!id) {
       window.location.replace("/login");
       return;
     }
-    setChallengeId(challenge.challengeId);
-    setEmailHint(challenge.emailHint ?? "");
+
+    saveLoginChallenge(id, hint);
+    setChallengeId(id);
+    setEmailHint(hint);
   }, []);
 
   useEffect(() => {
