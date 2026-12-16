@@ -22,6 +22,7 @@ import {
   clearSession,
   consumeNextPath,
   getRole,
+  getToken,
   homeForRole,
   rememberLoginDeepLink,
   saveSession,
@@ -74,7 +75,13 @@ export default function LoginPage() {
     }
 
     const role = getRole();
-    if (!role) return;
+    const token = getToken();
+    // Avoid login↔dashboard bounce when role is leftover but token is missing/invalid.
+    if (!role || !token) {
+      if (role || token) clearSession();
+      return;
+    }
+
     const next = consumeNextPath(role);
     window.location.replace(next ?? homeForRole(role));
   }, []);
