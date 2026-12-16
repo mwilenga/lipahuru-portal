@@ -2,7 +2,17 @@
 
 import { useEffect, useState } from "react";
 import { PageLoader } from "@/components/ui/PageLoader";
-import { clearSession, getRole, getToken, homeForRole } from "@/lib/auth";
+import { IdleSessionWatcher } from "@/components/auth/IdleSessionWatcher";
+import {
+  clearSession,
+  endIdleSession,
+  getLastActivityAt,
+  getRole,
+  getToken,
+  homeForRole,
+  isSessionIdle,
+  touchSessionActivity,
+} from "@/lib/auth";
 
 function redirectTo(path: string) {
   window.location.replace(path);
@@ -33,6 +43,14 @@ export function AuthGuard({
           redirectTo(`/login?next=${encodeURIComponent(next)}`);
           return;
         }
+
+        if (getLastActivityAt() !== null && isSessionIdle()) {
+          endIdleSession();
+          return;
+        }
+
+        // Start / refresh idle clock for this authenticated visit.
+        touchSessionActivity();
 
         if (currentRole !== role) {
           redirectTo(homeForRole(currentRole));
@@ -72,5 +90,10 @@ export function AuthGuard({
     );
   }
 
-  return <>{children}</>;
+  return (
+    <>
+      <IdleSessionWatcher />
+      {children}
+    </>
+  );
 }

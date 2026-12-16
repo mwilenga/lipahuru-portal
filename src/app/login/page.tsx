@@ -44,6 +44,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [info, setInfo] = useState("");
   const [loading, setLoading] = useState(false);
 
   const [challengeId, setChallengeId] = useState<string | null>(null);
@@ -59,6 +60,11 @@ export default function LoginPage() {
     rememberLoginDeepLink();
 
     const params = new URLSearchParams(window.location.search);
+    if (params.get("reason") === "idle") {
+      clearSession();
+      setInfo("Your session ended after 5 minutes of inactivity. Please sign in again.");
+    }
+
     const fromQuery = params.get("challengeId");
     const hintFromQuery = params.get("emailHint");
     const stored = getLoginChallenge();
@@ -389,6 +395,12 @@ export default function LoginPage() {
                       </button>
                     </div>
                   </div>
+
+                  {info ? (
+                    <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
+                      {info}
+                    </p>
+                  ) : null}
 
                   {error ? (
                     <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-200">

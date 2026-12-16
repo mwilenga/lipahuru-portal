@@ -3,10 +3,14 @@ import type { AuthUser, UserRole } from "@/types/api";
 const TOKEN_KEY = "lipahuru_token";
 const ROLE_KEY = "lipahuru_role";
 const USER_KEY = "lipahuru_user";
+const LAST_ACTIVITY_KEY = "lipahuru_last_activity";
 const NEXT_PATH_KEY = "lipahuru_next_path";
 const APPROVE_TOPUP_KEY = "lipahuru_approve_topup";
 const APPROVE_TRANSFER_KEY = "lipahuru_approve_transfer";
 const APPROVE_SETTLEMENT_KEY = "lipahuru_approve_settlement";
+
+/** End the portal session after this much idle time (no user interaction). */
+export const IDLE_TIMEOUT_MS = 5 * 60 * 1000;
 
 type ApproveKind = "topup" | "transfer" | "settlement";
 
@@ -17,11 +21,31 @@ function approveKindForPath(path: string): ApproveKind | null {
   return null;
 }
 
+export function touchSessionActivity(at: number = Date.now()): void {
+  if (typeof window === "undefined") return;
+  localStorage.setItem(LAST_ACTIVITY_KEY, String(at));
+}
+
+export function getLastActivityAt(): number | null {
+  if (typeof window === "undefined") return null;
+  const raw = localStorage.getItem(LAST_ACTIVITY_KEY);
+  if (!raw) return null;
+  const value = Number(raw);
+  return Number.isFinite(value) ? value : null;
+}
+
+export function isSessionIdle(now: number = Date.now()): boolean {
+  const last = getLastActivityAt();
+  if (last === null) return false;
+  return now - last >= IDLE_TIMEOUT_MS;
+}
+
 export function saveSession(token: string, role: UserRole, user: AuthUser): void {
   if (typeof window === "undefined") return;
   localStorage.setItem(TOKEN_KEY, token);
   localStorage.setItem(ROLE_KEY, role);
   localStorage.setItem(USER_KEY, JSON.stringify(user));
+  touchSessionActivity();
 }
 
 export function clearSession(): void {
@@ -29,6 +53,14 @@ export function clearSession(): void {
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(ROLE_KEY);
   localStorage.removeItem(USER_KEY);
+  localStorage.removeItem(LAST_ACTIVITY_KEY);
+}
+
+/** Clear auth and send the user to login after idle timeout. */
+export function endIdleSession(): void {
+  if (typeof window === "undefined") return;
+  clearSession();
+  window.location.replace("/login?reason=idle");
 }
 
 export function getToken(): string | null {
