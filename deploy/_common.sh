@@ -86,13 +86,26 @@ install_and_build() {
     exit 1
   fi
 
-  local css_count js_count
+  local css_count js_count turbo_count
   css_count="$(find .next/static -type f -name '*.css' | wc -l | tr -d ' ')"
-  js_count="$(find .next/static/chunks -type f -name '*.js' | wc -l | tr -d ' ')"
-  echo "Build OK (${css_count} css, ${js_count} js chunks)."
+  js_count="$(find .next/static/chunks -type f -name '*.js' 2>/dev/null | wc -l | tr -d ' ')"
+  turbo_count="$(find .next/static/chunks -type f -name 'turbopack-*.js' 2>/dev/null | wc -l | tr -d ' ')"
+  echo "Build OK (${css_count} css, ${js_count} js chunks, ${turbo_count} turbopack files)."
 
   if [[ "$css_count" -lt 1 ]]; then
     echo "ERROR: no CSS files in .next/static — login will look unstyled."
+    exit 1
+  fi
+
+  if [[ "$turbo_count" -gt 0 ]]; then
+    echo "ERROR: Turbopack chunks found after build. Expected webpack output."
+    echo "Check package.json build script is: next build --webpack"
+    find .next/static/chunks -name 'turbopack-*.js' | head
+    exit 1
+  fi
+
+  if [[ ! -d .next/static/css ]]; then
+    echo "ERROR: .next/static/css missing — webpack CSS output not present."
     exit 1
   fi
 }
