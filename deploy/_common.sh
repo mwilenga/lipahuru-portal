@@ -73,7 +73,7 @@ install_and_build() {
   echo "Cleaning previous Next.js build output..."
   rm -rf .next
 
-  echo "Building portal (${ENV_NAME})..."
+  echo "Building portal (${ENV_NAME}) with webpack (avoids Turbopack CSS/JS chunk 500s)..."
   npm run build
 
   if [[ ! -d .next ]]; then
@@ -81,12 +81,20 @@ install_and_build() {
     exit 1
   fi
 
-  if [[ ! -d .next/static ]]; then
-    echo "ERROR: .next/static is missing — build output is incomplete."
+  if [[ ! -d .next/static/chunks ]]; then
+    echo "ERROR: .next/static/chunks is missing — build output is incomplete."
     exit 1
   fi
 
-  echo "Build OK (.next/static present)."
+  local css_count js_count
+  css_count="$(find .next/static -type f -name '*.css' | wc -l | tr -d ' ')"
+  js_count="$(find .next/static/chunks -type f -name '*.js' | wc -l | tr -d ' ')"
+  echo "Build OK (${css_count} css, ${js_count} js chunks)."
+
+  if [[ "$css_count" -lt 1 ]]; then
+    echo "ERROR: no CSS files in .next/static — login will look unstyled."
+    exit 1
+  fi
 }
 
 start_or_restart_pm2() {
@@ -121,6 +129,9 @@ print_done() {
   echo "Done. ${ENV_NAME} portal should be running on http://127.0.0.1:${PORT}"
   echo "Public host (nginx): sandbox / UAT should proxy to this port."
   echo "Check status: pm2 status ${APP_NAME}"
-  echo "View logs:    pm2 logs ${APP_NAME}"
+  echo "View logs:    pm2 logs ${APP_NAME}  (also: deploy/logs/pm2-error-uat.log)"
   echo "Smoke test:   curl -sI http://127.0.0.1:${PORT}/login | head"
+  echo ""
+  echo "After deploy, purge Cloudflare cache for the portal host (or hard-refresh)."
+  echo "Stale HTML can keep requesting old /_next/static/chunks/*.css that 500."
 }

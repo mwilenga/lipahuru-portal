@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "next build --webpack",
     "start": "next start -p 3001",
     "lint": "eslint",
     "pm2:start:uat": "pm2 start ecosystem.config.cjs --only lipahuru-portal-uat",
